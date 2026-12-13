@@ -35,19 +35,30 @@ For a detailed breakdown of architectural comparison and credits, see [`INSPIRAT
 
 ## Installation & Quick Start
 
-### Option 1: Build & Launch locally via Swift Package Manager
+### Install with Homebrew
+
+```bash
+brew install --cask variablethe/tap/lumaedge
+```
+
+The [release ZIP](https://github.com/VariableThe/LumaEdge/releases/latest) supports
+Apple silicon and Intel Macs running macOS 14 or later. It is ad-hoc signed,
+not notarized by Apple. macOS may block the downloaded app on first launch.
+This installs the menu bar app and the `lumaedge` command.
+
+To build and verify the same universal archive locally, run
+`bash Scripts/archive-release.sh` on a Mac with Xcode. The result is
+`build/LumaEdge.zip`. CI uploads this ZIP for manual release; it does not publish it.
+
+### Run locally with Swift Package Manager
 1. Clone this repository:
    ```bash
-   git clone https://github.com/aditya/LumaEdge.git
+   git clone https://github.com/VariableThe/LumaEdge.git
    cd LumaEdge
    ```
-2. Build release binary using `swift build`:
+2. Launch the app from the current sources:
    ```bash
-   swift build -c release
-   ```
-3. Launch the compiled `.app` bundle:
-   ```bash
-   open build/LumaEdge.app
+   swift run LumaEdgeApp
    ```
 
 ---
