@@ -91,6 +91,42 @@ final class LumaEdgePhase2Tests: XCTestCase {
         XCTAssertEqual(multiplier, 1.0, accuracy: 0.001, "Cursor near disabled left border should not trigger opacity dimming")
     }
     
+    func testCursorMonitorFadesAtRenderedSideSegmentInsteadOfItsMirror() {
+        let frame = CGRect(x: -1600, y: -200, width: 1600, height: 1000)
+
+        for edge in [ScreenEdge.left, .right] {
+            let segment = EdgeSegment(edge: edge, startFraction: 0.1, endFraction: 0.3)
+            let x = edge == .left ? frame.minX + 10 : frame.maxX - 10
+            func opacity(at y: CGFloat) -> Double {
+                CursorMonitor.calculateOpacityMultiplier(
+                    mouseLocation: CGPoint(x: x, y: y),
+                    screenFrame: frame,
+                    segments: [segment],
+                    fadeDistance: 120,
+                    minOpacity: 0.2
+                )
+            }
+
+            XCTAssertEqual(opacity(at: frame.maxY - 200), 0.2, accuracy: 0.001, "\(edge) near the top")
+            XCTAssertEqual(opacity(at: frame.minY + 200), 1.0, accuracy: 0.001, "\(edge) near the bottom")
+        }
+    }
+
+    func testCursorMonitorMeasuresDistancePastBothSideSegmentEnds() {
+        let frame = CGRect(x: 100, y: 300, width: 1600, height: 1000)
+        let segment = EdgeSegment(edge: .right, startFraction: 0.6, endFraction: 0.9)
+
+        // The rendered segment spans y = 400...700 in AppKit coordinates.
+        for y in [360, 740] {
+            let distance = CursorMonitor.distanceToSegment(
+                mouseLocation: CGPoint(x: frame.maxX - 30, y: CGFloat(y)),
+                screenFrame: frame,
+                segment: segment
+            )
+            XCTAssertEqual(distance, 50, accuracy: 0.001)
+        }
+    }
+
     func testAppProfilesDefaultAndApplication() {
         let manager = LightingProfilesManager()
         let engine = LightingEngine.shared
