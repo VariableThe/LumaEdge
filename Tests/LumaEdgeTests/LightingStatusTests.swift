@@ -34,7 +34,7 @@ final class LightingStatusTests: XCTestCase {
                 var solidPixels = 0
                 for y in 0..<pixels.pixelsHigh {
                     for x in 0..<pixels.pixelsWide {
-                        guard let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.deviceWhite),
+                        guard let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.deviceGray),
                               color.alphaComponent > 0.7 else { continue }
                         solidPixels += 1
                         if name == .darkAqua {
