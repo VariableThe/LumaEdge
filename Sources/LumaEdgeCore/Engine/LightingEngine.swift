@@ -209,10 +209,10 @@ public final class LightingEngine: ObservableObject {
         }
 
         loadMonitorConfigs()
-        startAmbientLightMonitoring()
     }
 
-    private func startAmbientLightMonitoring() {
+    /// The live app starts sensor I/O explicitly; constructing UI state does not poll hardware.
+    public func startAmbientLightMonitoring() {
         ambientLightSensor.startMonitoring { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.notifyOverlayUpdate()

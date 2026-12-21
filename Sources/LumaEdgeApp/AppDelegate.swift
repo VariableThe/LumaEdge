@@ -14,6 +14,7 @@ import PluginAPI
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startsLiveServices: Bool
+    private(set) var didFinishStartup = false
 
     public override init() {
         startsLiveServices = true
@@ -27,6 +28,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !didFinishStartup else { return }
         // Run as a clean accessory / menu bar app (no Dock icon unless preferences open)
         NSApplication.shared.setActivationPolicy(.accessory)
         
@@ -36,9 +38,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = MenuBarController.shared
         if startsLiveServices { startLiveServices() }
         LightingEngine.shared.onOverlayUpdateNeeded.send()
+        didFinishStartup = true
     }
 
     private func startLiveServices() {
+        LightingEngine.shared.startAmbientLightMonitoring()
         // Initialize Phase 2 automation monitors
         CursorMonitor.shared.startMonitoring()
         // Always monitor webcam — edge light is gated by camera activity
@@ -126,7 +130,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     public func applicationWillTerminate(_ notification: Notification) {
-        if startsLiveServices { LightingProfilesManager.shared.revertProfile() }
+        if startsLiveServices {
+            LightingProfilesManager.shared.revertProfile()
+            LightingEngine.shared.ambientLightSensor.stopMonitoring()
+        }
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

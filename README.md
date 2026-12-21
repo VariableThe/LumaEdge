@@ -129,8 +129,10 @@ The check starts the real AppKit delegate and creates local windows. It feeds
 synthetic camera activity to the lighting engine, verifies panel visibility
 and the menu status, confirms AppKit hit-testing still reaches the window
 underneath the overlay, and exercises menu popover dimming. It does not start
-the camera/microphone detector, external integrations, or a video call. This is
-not a test of the downloaded app's first launch or physical display brightness.
+the camera/microphone detector, ambient sensor polling, external integrations,
+or a video call. The XCTest host's activation policy is not the app bundle's
+policy; this is not a test of the downloaded app's first launch or physical
+display brightness.
 
 Before release, test a Mac with its camera idle, then start and end a video call. Check activation, a bright-room pause with ambient gating enabled if a sensor is available, return to idle, and an explicit Off state during a profile change. Verify the menu icon against light and dark menu bars. These live checks are separate from unit tests.
 
