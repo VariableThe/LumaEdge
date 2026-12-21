@@ -125,7 +125,8 @@ used by hosted CI:
 LUMAEDGE_HOSTED_NATIVE_SMOKE=1 swift test --filter HostedNativeAcceptanceTests
 ```
 
-The check starts the real AppKit delegate and creates local windows. It feeds
+The check calls the production AppKit delegate's launch callback from XCTest
+and creates local windows. It feeds
 synthetic camera activity to the lighting engine, verifies panel visibility
 and the menu status, confirms AppKit hit-testing still reaches the window
 underneath the overlay, and exercises menu popover dimming. It does not start

@@ -41,8 +41,11 @@ final class HostedNativeAcceptanceTests: XCTestCase {
         }
 
         app.finishLaunching()
-        // XCTest is not a LaunchServices-launched app bundle and can remain
-        // .prohibited. Check the actual delegate lifecycle, not the host policy.
+        // The XCTest plug-in host does not deliver LaunchServices' normal
+        // launch callback. Exercise the production delegate entry point here.
+        delegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification, object: app)
+        )
         XCTAssertTrue(delegate.didFinishStartup)
         XCTAssertFalse(delegate.applicationShouldTerminateAfterLastWindowClosed(app))
 
