@@ -111,6 +111,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     
+    public func applicationWillTerminate(_ notification: Notification) {
+        LightingProfilesManager.shared.revertProfile()
+    }
+
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }

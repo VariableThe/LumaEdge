@@ -51,6 +51,14 @@ final class LumaEdgeCoreTests: XCTestCase {
     @MainActor
     func testCameraIsRequiredForIllumination() {
         let engine = LightingEngine.shared
+        let enabled = engine.isMasterEnabled
+        let ambient = engine.isAmbientLightGatingEnabled
+        let active = engine.isCameraActive
+        defer {
+            engine.isMasterEnabled = enabled
+            engine.isAmbientLightGatingEnabled = ambient
+            engine.setCameraActive(active)
+        }
         engine.isMasterEnabled = true
         engine.isAmbientLightGatingEnabled = false
         engine.setCameraActive(false)
@@ -62,6 +70,8 @@ final class LumaEdgeCoreTests: XCTestCase {
     func testRingModeRestoresThePreviousEdgeLayout() {
         let engine = LightingEngine.shared
         let screenID = "test-preserved-layout"
+        let previous = engine.monitorConfigs[screenID]
+        defer { engine.monitorConfigs[screenID] = previous }
         let originalSegments = [
             EdgeSegment(
                 edge: .top,
@@ -80,6 +90,8 @@ final class LumaEdgeCoreTests: XCTestCase {
         engine.monitorConfigs[screenID] = MonitorConfig(id: screenID, segments: originalSegments)
 
         engine.setVirtualRingMode(true, position: .webcamCenter, forMonitor: screenID)
+        engine.setVirtualRingMode(true, position: .topRight, forMonitor: screenID)
+        engine.setVirtualRingMode(false, forMonitor: screenID)
         engine.setVirtualRingMode(false, forMonitor: screenID)
 
         XCTAssertEqual(engine.monitorConfigs[screenID]?.segments, originalSegments)

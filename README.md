@@ -9,13 +9,12 @@ Designed from the ground up for Apple Silicon and macOS 14+ Sonoma / macOS 15 Se
 
 Unlike basic overlays or web-based/Electron/Qt utilities that consume heavy CPU resources or block display interactions, LumaEdge is built purely in **modern Swift 6**, **SwiftUI**, and **CoreAnimation/Metal**. It feels and operates like a first-party tool built directly into macOS:
 
-- **GPU-Accelerated & 120Hz ProMotion Ready**: Uses zero-copy `CALayer` hierarchies (`GlowHostLayer`, `BorderGlowLayer`) with `smoothstep` Signed Distance Field (`SDF`) gradients and HDR rendering (`EDR` headroom). Runs at `< 1% CPU` and negligible memory footprint during active calls.
-- **Click-Through & Non-Blocking**: Windows sit perfectly above your applications (`NSWindow.Level.statusBar + 1`) while remaining `100% click-through` (`ignoresMouseEvents = true`).
-- **Optical Glass Diffusion & Bloom Control**: Features layered, directional inward linear decay (`100% -> 55% -> 18% -> 0%`), razor-sharp bezel rim anchoring (`0.12x` scale core), and tight smoothstep end feathering (`~3.5%` span) so the studio light looks like optical diffuser glass rather than a stretched, foggy smear.
+- **Diffusion and bloom**: Shape a soft edge with separate diffuser and halo gradients. Choose a color temperature or custom color for each segment.
+- **Click-through overlays**: The light doesn't intercept clicks. Opening the menu or settings dims it so the controls remain readable.
 - **Global Border Width / Thickness Adjustment**: Easily adjust border thickness from `16px` up to `400px` via menu bar slider, `Settings -> Edges`, CLI (`lumaedge width 180`), or deep links (`lumaedge://width?px=180`).
-- **Virtual Ring Light Mode (`Center 50%`)**: Need directional illumination for webcam calls without lighting up your entire screen? Enable the Virtual Ring Light anchored to your top center webcam (`34%` centered width for authentic studio bar proportions) or corners.
-- **Camera-Gated Lighting**: Uses `AVCaptureDevice.isInUseByAnotherApplication` with CoreMediaIO's documented `kCMIODevicePropertyDeviceIsRunningSomewhere` fallback to show the light only while a video device is performing I/O.
-- **Layered Adaptive UI Avoidance**: Never obscures active scrollbars, menu titles, or full-screen video (`RegionCarver` + `AXUIInspector` multi-layer avoidance strategy).
+- **Virtual ring mode**: Try a narrow light by the webcam, then switch back to the previous layout. Temporary call-control cutouts affect rendering, not your saved segments.
+- **Camera gating**: Arm the light from the menu bar. It waits for camera activity and can pause in a bright room. Without a usable ambient reading, only the switch and camera gate apply. Automatic profiles never turn the switch back on for you.
+- **Menu status**: The sun icon follows the menu bar's appearance. Its tooltip and the popover distinguish off, waiting for camera, paused for brightness and active.
 - **Circadian & Battery Saver Automation**: Automatically shifts color temperature from crisp `5600K` daylight at noon down to a warm amber `2700K` glow at night (`TimeOfDayPlugin`), while automatically dimming on battery power (`AdaptiveBrightnessPlugin`) to conserve MacBook energy.
 - **Automation CLI & Deep Links**: Fully scriptable via the `lumaedge` terminal command (`lumaedge preset sunset`) and deep links (`lumaedge://toggle`).
 
@@ -27,30 +26,37 @@ LumaEdge was inspired by and built to improve upon two pioneering open-source pr
 1. **[MacOSEdgeLight](https://github.com/chrisdoc/MacOSEdgeLight)** by @chrisdoc
 2. **[GlowEdge](https://github.com/cataWalter/GlowEdge)** by @cataWalter
 
-While studying their architectural choices, monitor management, and UX patterns, **LumaEdge was built 100% from scratch without copying any code verbatim**. We eliminated heavy CPU draw cycles, replaced flat capsule rendering with 4-layer optical glass diffusion, added precise client PID camera gating, and implemented zero-network local IPC (`DistributedNotificationCenter`).
-
 For a detailed breakdown of architectural comparison and credits, see [`INSPIRATIONS.md`](INSPIRATIONS.md).
 
 ---
 
 ## Installation & Quick Start
 
-### Option 1: Build & Launch locally via Swift Package Manager
+### Install with Homebrew
+
+```bash
+brew install --cask variablethe/tap/lumaedge
+```
+
+The [release ZIP](https://github.com/VariableThe/LumaEdge/releases/latest) supports
+Apple silicon and Intel Macs running macOS 14 or later. It is ad-hoc signed,
+not notarized by Apple. macOS may block the downloaded app on first launch.
+This installs the menu bar app and the `lumaedge` command.
+
+To build and verify the same universal archive locally, run
+`bash Scripts/archive-release.sh` on a Mac with Xcode. The result is
+`build/LumaEdge.zip`. CI uploads this ZIP for manual release; it does not publish it.
+
+### Run locally with Swift Package Manager
 1. Clone this repository:
    ```bash
-   git clone https://github.com/aditya/LumaEdge.git
+   git clone https://github.com/VariableThe/LumaEdge.git
    cd LumaEdge
    ```
-2. Build a fresh signed app bundle:
+2. Launch the app from the current sources:
    ```bash
-   ./Scripts/build-app.sh
+   swift run LumaEdgeApp
    ```
-3. Launch it:
-   ```bash
-   open build/LumaEdge.app
-   ```
-
-For an iterative development run without creating an app bundle, use `swift run LumaEdgeApp`.
 
 ---
 
@@ -61,13 +67,13 @@ LumaEdge is organized into cleanly isolated Swift Package modules:
 | Module | Responsibility |
 | :--- | :--- |
 | **`LumaEdgeCore`** | Core data models (`GlowPreset`, `EdgeSegment`), `LightingEngine` master state, exact Kelvin-to-RGB color science. |
-| **`RenderingEngine`** | High-performance `CoreAnimation` / `CALayer` hierarchy, `smoothstep` gradient rendering, HDR (`EDR`) headroom support, 4-layer optical diffuser engine (`CanvasEdgeView`). |
+| **`RenderingEngine`** | Draws segment colors, diffusion and bloom (`CanvasEdgeView`). |
 | **`DisplayManager`** | Multi-monitor orchestration, display hot-plugging (`CGDisplayRegisterReconfigurationCallback`), notch & safe area calculations. |
 | **`OverlayManager`** | Invisible border `NSWindow` management (`.canJoinAllSpaces`, `.ignoresMouseEvents`), space transitions. |
-| **`MenuBar`** | Native SwiftUI `MenuBarExtra` accessory item, quick toggle, Brightness / Width (`Thickness`) sliders, instant preset picker. |
+| **`MenuBar`** | AppKit status item and SwiftUI popover, quick toggle, Brightness / Width (`Thickness`) sliders, instant preset picker. |
 | **`Settings`** | Comprehensive preferences UI across General, Edges & Ring Light, Profiles & Automation, Smart Workspace, and Plugins. |
 | **`ApplicationProfiles`** | App focus monitoring (`NSWorkspace.didActivateApplicationNotification`), automatic profile switching (e.g., *Zoom -> Daylight*). |
-| **`CameraDetection`** | Hardware active camera/microphone monitoring (`AVCaptureDevice` plus CoreMediaIO video-I/O state). |
+| **`CameraDetection`** | Checks AVFoundation camera use and the CoreMediaIO device-running flag. This detects active devices, not the identity of a caller. |
 | **`WindowManager`** | Optional `SmartWorkspaceManager` window insetting (`CGWindowListCopyWindowInfo`, `AXUIElement`). |
 | **`AccessibilityManager`** | `RegionCarver` & `AXUIInspector` multi-layer avoidance strategy. Carves edge intervals around window scrollbars/toolbars. |
 | **`PluginAPI`** | Automation plugin registry (`TimeOfDayPlugin`, `AdaptiveBrightnessPlugin`), local `DistributedNotificationCenter` IPC. |
@@ -105,12 +111,14 @@ Use `lumaedge://` URLs inside Apple Shortcuts, Raycast, Alfred, or browser autom
 
 ## Testing & Verification
 
-LumaEdge includes a 22-test automated suite across all 5 phases verifying domain models, lighting state, safe area math, interval avoidance, and IPC handling.
+The tests cover camera and ambient gates, rendered menu-bar icon contrast, layout restoration and clipped edge geometry.
 
 To run the full unit test suite:
 ```bash
 swift test --parallel
 ```
+
+Before release, test a Mac with its camera idle, then start and end a video call. Check activation, a bright-room pause with ambient gating enabled if a sensor is available, return to idle, and an explicit Off state during a profile change. Verify the menu icon against light and dark menu bars. These live checks are separate from unit tests.
 
 ---
 

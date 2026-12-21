@@ -86,4 +86,33 @@ final class LumaEdgePhase4Tests: XCTestCase {
         XCTAssertEqual(layers[2], .cursorFading)
         XCTAssertEqual(layers[3], .safeWorkspace)
     }
+
+    func testCarvingNeverChangesTheSavedLayoutOrRingAndKeepsEdits() throws {
+        let engine = LightingEngine.shared
+        let id = "carve-screen"
+        let before = engine.monitorConfigs[id]
+        let oldFilter = engine.segmentFilter
+        defer {
+            engine.segmentFilter = oldFilter
+            engine.monitorConfigs[id] = before
+        }
+        let carver = RegionCarver()
+        var segment = EdgeSegment(edge: .bottom, startFraction: 0.1, endFraction: 0.8)
+        engine.monitorConfigs[id] = MonitorConfig(id: id, segments: [segment])
+        carver.carveMonitorSegments(with: [
+            KnownAppCutout(bundleID: "example.test", appName: "Test", edge: .bottom,
+                           startFraction: 0.4, endFraction: 0.6)
+        ])
+        let displayed = try XCTUnwrap(engine.displayConfig(for: id))
+        XCTAssertEqual(displayed.segments.count, 2)
+        XCTAssertEqual(engine.monitorConfigs[id]?.segments, [segment])
+        segment.thickness = 118
+        engine.updateSegment(segment, forMonitor: id)
+        XCTAssertEqual(engine.displayConfig(for: id)?.segments.first?.thickness, 118)
+        engine.setVirtualRingMode(true, forMonitor: id)
+        XCTAssertEqual(engine.displayConfig(for: id)?.segments, engine.monitorConfigs[id]?.segments)
+        engine.setVirtualRingMode(false, forMonitor: id)
+        carver.carveMonitorSegments(with: [])
+        XCTAssertEqual(engine.displayConfig(for: id)?.segments, [segment])
+    }
 }

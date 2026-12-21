@@ -1,6 +1,7 @@
 name: LumaEdge CI/CD Pipeline
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main" ]
     tags: [ "v*" ]
@@ -10,7 +11,7 @@ on:
 jobs:
   test-and-build:
     name: Build & Test (macOS 14+ Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
@@ -21,21 +22,12 @@ jobs:
     - name: Run Swift Package Manager Tests
       run: swift test -v --parallel
 
-    - name: Build Release App & CLI
-      run: |
-        swift build -c release
-        mkdir -p build/LumaEdge.app/Contents/MacOS
-        mkdir -p build/LumaEdge.app/Contents/Resources
-        cp .build/release/LumaEdgeApp build/LumaEdge.app/Contents/MacOS/LumaEdgeApp
-        cp .build/release/lumaedge build/LumaEdge.app/Contents/MacOS/lumaedge
+    - name: Build and verify the universal release archive
+      run: bash Scripts/archive-release.sh
 
-    - name: Create Release DMG / Zip
-      if: startsWith(github.ref, 'refs/tags/v')
-      run: |
-        cd build && zip -r LumaEdge.zip LumaEdge.app
-
-    - name: Upload Build Artifacts
+    - name: Upload the tested ZIP for manual release
       uses: actions/upload-artifact@v4
       with:
         name: LumaEdge-macOS
-        path: build/LumaEdge.app
+        path: build/LumaEdge.zip
+        if-no-files-found: error

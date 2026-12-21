@@ -32,12 +32,12 @@ public struct MenuBarView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("LumaEdge")
                             .font(.system(size: 15, weight: .bold))
-                        Text(statusCaption)
+                        Text(engine.illuminationState.menuCaption)
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 4) {
                             Circle().fill(sensor.isAvailable ? Color.green : Color.red).frame(width: 6, height: 6)
-                            Text(sensor.isAvailable ? "\(Int(sensor.lux)) lux" : "no sensor")
+                            Text(sensorLabel)
                         }
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -187,35 +187,12 @@ public struct MenuBarView: View {
         }
     }
     
-    private var statusCaption: String {
-        if !engine.isMasterEnabled {
-            return "Off — won't light during calls"
-        }
-        if !engine.isAmbientLightGatingEnabled {
-            if engine.isCameraActive {
-                return "Camera on — edge light active"
-            }
-            return "Armed — waits for camera"
-        }
-        if !sensor.isAvailable {
-            return "No ambient sensor — light always allowed"
-        }
-        if sensor.lux < 0 {
-            return "Measuring ambient light…"
-        }
-        if engine.isCameraActive {
-            if engine.isEffectivelyIlluminated {
-                return "\(Int(sensor.lux)) lux — edge light active"
-            } else {
-                return "\(Int(sensor.lux)) lux — too bright, light paused"
-            }
-        }
-        if sensor.lux >= engine.ambientLightThreshold {
-            return "\(Int(sensor.lux)) lux — waiting for darker room"
-        }
-        return "Armed — waits for camera"
+    private var sensorLabel: String {
+        guard sensor.isAvailable else { return "no sensor" }
+        guard sensor.lux.isFinite, sensor.lux >= 0 else { return "measuring" }
+        return sensor.lux.formatted(.number.precision(.fractionLength(0))) + " lux"
     }
-    
+
     private func updateBrightness(_ val: Double) {
         guard var config = engine.monitorConfigs[selectedScreenID] else { return }
         for i in 0..<config.segments.count {

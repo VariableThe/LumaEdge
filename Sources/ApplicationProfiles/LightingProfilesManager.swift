@@ -80,6 +80,8 @@ public final class LightingProfilesManager: ObservableObject {
             UserDefaults.standard.set(isProfilesAutomationEnabled, forKey: "LumaEdge_IsProfilesAutomationEnabled")
             if isProfilesAutomationEnabled {
                 evaluateCurrentRunningApps()
+            } else if activeTriggeredProfile != nil {
+                revertProfile()
             }
         }
     }
@@ -87,7 +89,7 @@ public final class LightingProfilesManager: ObservableObject {
     @Published public private(set) var activeTriggeredProfile: AppProfile?
     
     private var cancellables = Set<AnyCancellable>()
-    private var previousPresetIDBeforeTrigger: String?
+    private var previousPresetBeforeTrigger: GlowPreset?
     private var previousMonitorConfigsBeforeTrigger: [String: MonitorConfig]?
     private let engine = LightingEngine.shared
     
@@ -143,8 +145,12 @@ public final class LightingProfilesManager: ObservableObject {
     
     public func applyProfile(_ profile: AppProfile) {
         if activeTriggeredProfile == nil {
-            previousPresetIDBeforeTrigger = engine.activePreset.id
+            previousPresetBeforeTrigger = engine.activePreset
             previousMonitorConfigsBeforeTrigger = engine.monitorConfigs
+        } else {
+            // Switching directly from a ring profile to a normal one must
+            // not inherit the first profile's reduced layout.
+            restoreLayout()
         }
         activeTriggeredProfile = profile
         
@@ -157,26 +163,26 @@ public final class LightingProfilesManager: ObservableObject {
                 engine.setVirtualRingMode(true, position: profile.virtualRingPosition, forMonitor: key)
             }
         }
-        
-        // Auto-turn on master light when profile triggered
-        if !engine.isMasterEnabled {
-            engine.isMasterEnabled = true
-        }
+        // A profile styles the light. Only the user can arm it.
     }
-    
-    public func revertProfile() {
-        activeTriggeredProfile = nil
-        if let prevID = previousPresetIDBeforeTrigger,
-           let preset = GlowPreset.builtInPresets.first(where: { $0.id == prevID }) {
-            engine.applyPreset(preset)
+
+    private func restoreLayout() {
+        if let previousPresetBeforeTrigger {
+            engine.applyPreset(previousPresetBeforeTrigger)
         }
         if let previousMonitorConfigsBeforeTrigger {
-            engine.monitorConfigs = previousMonitorConfigsBeforeTrigger
+            // Keep displays connected while a profile was active.
+            engine.monitorConfigs.merge(previousMonitorConfigsBeforeTrigger) { _, original in original }
         }
-        previousPresetIDBeforeTrigger = nil
+    }
+
+    public func revertProfile() {
+        activeTriggeredProfile = nil
+        restoreLayout()
+        previousPresetBeforeTrigger = nil
         previousMonitorConfigsBeforeTrigger = nil
     }
-    
+
     private func loadProfiles() {
         if let data = UserDefaults.standard.data(forKey: "LumaEdge_UserProfiles"),
            let decoded = try? JSONDecoder().decode([AppProfile].self, from: data) {

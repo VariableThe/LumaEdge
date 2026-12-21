@@ -1,6 +1,24 @@
 import Foundation
 import Combine
 
+/// One decision for both the overlay and its user-visible status.
+/// Missing, invalid or not-yet-sampled lux values must not block camera use.
+public enum IlluminationState: Equatable, Sendable {
+    case off, armed, pausedForBrightness, active
+
+    init(enabled: Bool, cameraActive: Bool, ambientGate: Bool, lux: Double?, threshold: Double) {
+        if !enabled {
+            self = .off
+        } else if !cameraActive {
+            self = .armed
+        } else if ambientGate, let lux, lux.isFinite, lux >= 0, lux >= threshold {
+            self = .pausedForBrightness
+        } else {
+            self = .active
+        }
+    }
+}
+
 @MainActor
 public final class LightingEngine: ObservableObject {
     public static let shared = LightingEngine()
@@ -59,21 +77,18 @@ public final class LightingEngine: ObservableObject {
         }
     }
 
-    private var isAmbientLightLowEnough: Bool {
-        guard isAmbientLightGatingEnabled else { return true }
-        guard ambientLightSensor.isAvailable else { return true }
-        guard ambientLightSensor.lux >= 0 else { return true }
-        return ambientLightSensor.lux < ambientLightThreshold
+    public var illuminationState: IlluminationState {
+        IlluminationState(
+            enabled: isMasterEnabled,
+            cameraActive: isCameraActive,
+            ambientGate: isAmbientLightGatingEnabled,
+            lux: ambientLightSensor.isAvailable ? ambientLightSensor.lux : nil,
+            threshold: ambientLightThreshold
+        )
     }
 
-    /// True only when the master switch is armed, another application is actively
-    /// using a camera, and the ambient-light gate permits illumination.
-    public var isEffectivelyIlluminated: Bool {
-        isMasterEnabled
-            && isCameraActive
-            && isAmbientLightLowEnough
-    }
-    
+    public var isEffectivelyIlluminated: Bool { illuminationState == .active }
+
     public func setCameraActive(_ active: Bool) {
         guard isCameraActive != active else { return }
         isCameraActive = active
@@ -90,10 +105,34 @@ public final class LightingEngine: ObservableObject {
     @Published public var monitorConfigs: [String: MonitorConfig] = [:] {
         didSet {
             saveMonitorConfigs()
+            refreshDisplayLayouts()
             notifyOverlayUpdate()
         }
     }
     
+    /// Only cache clipped layouts for rendering and cursor hit-testing. Never
+    /// write temporary call-control cutouts to the user's saved edge layout.
+    public var segmentFilter: (@MainActor ([EdgeSegment]) -> [EdgeSegment])? {
+        didSet {
+            refreshDisplayLayouts()
+            notifyOverlayUpdate()
+        }
+    }
+    private var filteredLayouts: [String: MonitorConfig] = [:]
+
+    private func refreshDisplayLayouts() {
+        filteredLayouts.removeAll(keepingCapacity: true)
+        guard let segmentFilter else { return }
+        for (id, var config) in monitorConfigs where !config.isVirtualRingMode {
+            config.segments = segmentFilter(config.segments)
+            filteredLayouts[id] = config
+        }
+    }
+
+    public func displayConfig(for screenID: String) -> MonitorConfig? {
+        filteredLayouts[screenID] ?? monitorConfigs[screenID]
+    }
+
     @Published public var cursorFadeDistance: Double = 120.0 {
         didSet {
             defaults.set(cursorFadeDistance, forKey: DefaultsKeys.cursorFadeDistance)
@@ -229,6 +268,7 @@ public final class LightingEngine: ObservableObject {
             ringSeg.bloom = activePreset.bloom
             config.segments = [ringSeg]
         } else {
+            guard config.isVirtualRingMode else { return }
             config.isVirtualRingMode = false
             config.segments = config.savedEdgeSegments ?? applying(activePreset, to: Self.defaultEdgeSegments)
             config.savedEdgeSegments = nil

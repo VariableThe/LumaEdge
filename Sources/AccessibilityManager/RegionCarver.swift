@@ -96,7 +96,6 @@ public final class RegionCarver: ObservableObject {
     
     private let engine = LightingEngine.shared
     private var cancellables = Set<AnyCancellable>()
-    private var originalSegmentsByScreen: [String: [EdgeSegment]] = [:]
     
     public init() {
         self.isAvoidanceEnabled = UserDefaults.standard.bool(forKey: "LumaEdge_IsAvoidanceEnabled")
@@ -104,6 +103,14 @@ public final class RegionCarver: ObservableObject {
     }
     
     private func setupObservers() {
+        // A video call can start or stop without a foreground-app change.
+        engine.onOverlayUpdateNeeded
+            .map { [weak self] in self?.engine.isEffectivelyIlluminated ?? false }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyLayeredAvoidance() }
+            .store(in: &cancellables)
+
         let ws = NSWorkspace.shared.notificationCenter
         ws.publisher(for: NSWorkspace.didActivateApplicationNotification)
             .sink { [weak self] _ in
@@ -126,7 +133,7 @@ public final class RegionCarver: ObservableObject {
     public func applyLayeredAvoidance() {
         guard isAvoidanceEnabled && engine.isEffectivelyIlluminated else {
             activeTriggeredCutouts.removeAll()
-            restoreOriginalSegments()
+            if engine.segmentFilter != nil { engine.segmentFilter = nil }
             return
         }
         
@@ -152,35 +159,17 @@ public final class RegionCarver: ObservableObject {
         
         self.activeTriggeredCutouts = triggered
         
-        // If cutouts triggered, we carve out segments by modifying active segment fractions or splitting them
-        // Note: Layer 3 (Cursor Fading) and Layer 4 (Safe Workspace) are automatically handled by CursorMonitor & SmartWorkspaceManager
         carveMonitorSegments(with: triggered)
     }
-    
+
     public func carveMonitorSegments(with cutouts: [KnownAppCutout]) {
         guard !cutouts.isEmpty else {
-            restoreOriginalSegments()
+            if engine.segmentFilter != nil { engine.segmentFilter = nil }
             return
         }
-
-        for screen in NSScreen.screens {
-            let screenID = screenIDFor(screen)
-            guard var config = engine.monitorConfigs[screenID], !config.isVirtualRingMode else { continue }
-
-            let originalSegments = originalSegmentsByScreen[screenID] ?? config.segments
-            originalSegmentsByScreen[screenID] = originalSegments
-            config.segments = Self.carveSegments(originalSegments, around: cutouts)
-            engine.monitorConfigs[screenID] = config
+        engine.segmentFilter = { segments in
+            Self.carveSegments(segments, around: cutouts)
         }
-    }
-
-    private func restoreOriginalSegments() {
-        for (screenID, originalSegments) in originalSegmentsByScreen {
-            guard var config = engine.monitorConfigs[screenID] else { continue }
-            config.segments = originalSegments
-            engine.monitorConfigs[screenID] = config
-        }
-        originalSegmentsByScreen.removeAll()
     }
 
     /// Returns a temporary layout that omits the portions hidden by call controls while
@@ -212,7 +201,7 @@ public final class RegionCarver: ObservableObject {
             for interval in merged {
                 if current < interval.0 {
                     var remaining = segment
-                    remaining.id = UUID().uuidString
+                    remaining.id = "\(segment.id)/\(carved.count)"
                     remaining.startFraction = current
                     remaining.endFraction = interval.0
                     carved.append(remaining)
@@ -221,7 +210,7 @@ public final class RegionCarver: ObservableObject {
             }
             if current < segment.endFraction {
                 var remaining = segment
-                remaining.id = UUID().uuidString
+                remaining.id = "\(segment.id)/\(carved.count)"
                 remaining.startFraction = current
                 remaining.endFraction = segment.endFraction
                 carved.append(remaining)
@@ -303,10 +292,4 @@ public final class RegionCarver: ObservableObject {
         return segments
     }
     
-    private func screenIDFor(_ screen: NSScreen) -> String {
-        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return "unknown"
-        }
-        return "\(number.uint32Value)"
-    }
 }

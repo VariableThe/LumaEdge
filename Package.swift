@@ -118,6 +118,7 @@ let package = Package(
                 "DisplayManager",
                 "OverlayManager",
                 "ApplicationProfiles",
+                "MenuBar",
                 "AnimationEngine",
                 "CameraDetection",
                 "WindowManager",

@@ -14,7 +14,7 @@ public struct OverlayHostView: View {
     
     public var body: some View {
         // Armed (master) + camera active only — no glow when webcam is idle
-        if let config = engine.monitorConfigs[screenID],
+        if let config = engine.displayConfig(for: screenID),
            config.isEnabled,
            engine.isEffectivelyIlluminated {
             let cursorMultiplier = engine.cursorOpacityMultipliers[screenID] ?? 1.0

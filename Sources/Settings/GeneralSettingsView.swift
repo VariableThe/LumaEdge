@@ -42,7 +42,7 @@ public struct GeneralSettingsView: View {
                     Text("Current ambient")
                     Spacer()
                     if engine.ambientLightSensor.isAvailable {
-                        Text("\(Int(engine.ambientLightSensor.lux)) lux")
+                        Text(engine.ambientLightSensor.lux.formatted(.number.precision(.fractionLength(0))) + " lux")
                             .foregroundStyle(.secondary)
                     } else {
                         Text("No sensor detected")

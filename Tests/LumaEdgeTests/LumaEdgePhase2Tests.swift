@@ -91,6 +91,42 @@ final class LumaEdgePhase2Tests: XCTestCase {
         XCTAssertEqual(multiplier, 1.0, accuracy: 0.001, "Cursor near disabled left border should not trigger opacity dimming")
     }
     
+    func testCursorMonitorFadesAtRenderedSideSegmentInsteadOfItsMirror() {
+        let frame = CGRect(x: -1600, y: -200, width: 1600, height: 1000)
+
+        for edge in [ScreenEdge.left, .right] {
+            let segment = EdgeSegment(edge: edge, startFraction: 0.1, endFraction: 0.3)
+            let x = edge == .left ? frame.minX + 10 : frame.maxX - 10
+            func opacity(at y: CGFloat) -> Double {
+                CursorMonitor.calculateOpacityMultiplier(
+                    mouseLocation: CGPoint(x: x, y: y),
+                    screenFrame: frame,
+                    segments: [segment],
+                    fadeDistance: 120,
+                    minOpacity: 0.2
+                )
+            }
+
+            XCTAssertEqual(opacity(at: frame.maxY - 200), 0.2, accuracy: 0.001, "\(edge) near the top")
+            XCTAssertEqual(opacity(at: frame.minY + 200), 1.0, accuracy: 0.001, "\(edge) near the bottom")
+        }
+    }
+
+    func testCursorMonitorMeasuresDistancePastBothSideSegmentEnds() {
+        let frame = CGRect(x: 100, y: 300, width: 1600, height: 1000)
+        let segment = EdgeSegment(edge: .right, startFraction: 0.6, endFraction: 0.9)
+
+        // The rendered segment spans y = 400...700 in AppKit coordinates.
+        for y in [360, 740] {
+            let distance = CursorMonitor.distanceToSegment(
+                mouseLocation: CGPoint(x: frame.maxX - 30, y: CGFloat(y)),
+                screenFrame: frame,
+                segment: segment
+            )
+            XCTAssertEqual(distance, 50, accuracy: 0.001)
+        }
+    }
+
     func testAppProfilesDefaultAndApplication() {
         let manager = LightingProfilesManager()
         let engine = LightingEngine.shared
@@ -115,5 +151,38 @@ final class LumaEdgePhase2Tests: XCTestCase {
         manager.revertProfile()
         XCTAssertEqual(engine.activePreset.id, "warm_lamp", "Reverting profile should restore previous warm_lamp preset")
         XCTAssertNil(manager.activeTriggeredProfile)
+    }
+
+    func testProfileChangesPreservePowerAndRestoreTheUserLayout() {
+        let manager = LightingProfilesManager()
+        let engine = LightingEngine.shared
+        let original = engine.monitorConfigs
+        let enabled = engine.isMasterEnabled
+        let preset = engine.activePreset
+        let automation = manager.isProfilesAutomationEnabled
+        defer {
+            manager.revertProfile()
+            manager.isProfilesAutomationEnabled = automation
+            engine.isMasterEnabled = enabled
+            engine.applyPreset(preset)
+            engine.monitorConfigs = original
+        }
+        let id = "profile-screen"
+        let saved = MonitorConfig(id: id, segments: [EdgeSegment(edge: .left, brightness: 0.42)])
+        engine.monitorConfigs[id] = saved
+        engine.isMasterEnabled = false
+        let ring = AppProfile(bundleID: "example.ring", appName: "Ring", presetID: "daylight")
+        let edges = AppProfile(bundleID: "example.edges", appName: "Edges", presetID: "studio_white",
+                               activatesVirtualRingMode: false)
+        manager.applyProfile(ring)
+        XCTAssertFalse(engine.isMasterEnabled)
+        XCTAssertEqual(engine.monitorConfigs[id]?.isVirtualRingMode, true)
+        manager.applyProfile(edges)
+        XCTAssertEqual(engine.monitorConfigs[id]?.isVirtualRingMode, false)
+        XCTAssertEqual(engine.monitorConfigs[id]?.segments.first?.edge, .left)
+        manager.isProfilesAutomationEnabled = false
+        XCTAssertNil(manager.activeTriggeredProfile)
+        XCTAssertEqual(engine.monitorConfigs[id], saved)
+        XCTAssertFalse(engine.isMasterEnabled)
     }
 }

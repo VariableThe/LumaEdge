@@ -47,8 +47,10 @@ public final class AmbientLightSensor: ObservableObject {
 
     public func readSensorValue() {
         if readSensorLegacy() || readSensorBezelServices() { return }
+        let lostReading = isAvailable  // Re-evaluate a paused light when the sensor disappears.
         isAvailable = false
         lux = -1
+        if lostReading { luxUpdateHandler?(lux) }
     }
 
     private func readSensorLegacy() -> Bool {

@@ -67,7 +67,7 @@ public final class CursorMonitor: ObservableObject {
         
         for screen in NSScreen.screens {
             let screenID = screenIDFor(screen)
-            guard let config = engine.monitorConfigs[screenID], config.isEnabled else { continue }
+            guard let config = engine.displayConfig(for: screenID), config.isEnabled else { continue }
             
             let multiplier = Self.calculateOpacityMultiplier(
                 mouseLocation: mouseLoc,
@@ -165,22 +165,11 @@ public final class CursorMonitor: ObservableObject {
                 return hypot(x - segMaxX, y - edgeY)
             }
             
-        case .left:
-            let segMinY = sy + segment.startFraction * h
-            let segMaxY = sy + segment.endFraction * h
-            let edgeX = sx
-            if y >= segMinY && y <= segMaxY {
-                return abs(x - edgeX)
-            } else if y < segMinY {
-                return hypot(x - edgeX, segMinY - y)
-            } else {
-                return hypot(x - edgeX, y - segMaxY)
-            }
-            
-        case .right:
-            let segMinY = sy + segment.startFraction * h
-            let segMaxY = sy + segment.endFraction * h
-            let edgeX = sx + w
+        case .left, .right:
+            // CanvasEdgeView measures fractions down from the top. AppKit's y axis points up.
+            let segMinY = screenFrame.maxY - segment.endFraction * h
+            let segMaxY = screenFrame.maxY - segment.startFraction * h
+            let edgeX = segment.edge == .left ? sx : screenFrame.maxX
             if y >= segMinY && y <= segMaxY {
                 return abs(edgeX - x)
             } else if y < segMinY {

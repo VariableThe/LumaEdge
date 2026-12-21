@@ -14,7 +14,7 @@ First off, thank you for considering contributing to LumaEdge! Whether you're fi
 ### Building & Running from Source
 1. Clone the repository:
    ```bash
-   git clone https://github.com/aditya/LumaEdge.git
+   git clone https://github.com/VariableThe/LumaEdge.git
    cd LumaEdge
    ```
 2. Build release binary via Swift Package Manager:
@@ -27,8 +27,7 @@ First off, thank you for considering contributing to LumaEdge! Whether you're fi
    ```
 4. Launch the application:
    ```bash
-   open build/LumaEdge.app
-   # Or directly: .build/release/LumaEdgeApp
+   .build/release/LumaEdgeApp
    ```
 
 ---

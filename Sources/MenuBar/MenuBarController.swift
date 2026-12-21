@@ -12,6 +12,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private var popover: NSPopover!
     private var settingsController: SettingsWindowController?
     private var cancellables = Set<AnyCancellable>()
+    private var displayedState: IlluminationState?
+    private var displayedAppearance: NSAppearance.Name?
     
     public override init() {
         super.init()
@@ -29,7 +31,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = statusImage(named: "sun.max.fill")
+            // The menu bar may have a different appearance from the app or wallpaper.
+            button.publisher(for: \.effectiveAppearance, options: [.new])
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.updateStatusItem() }
+                .store(in: &cancellables)
             button.imagePosition = .imageOnly
             button.action = #selector(togglePopover(_:))
             button.target = self
@@ -58,21 +64,24 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func updateStatusItem() {
         guard let button = statusItem.button else { return }
-        let engine = LightingEngine.shared
-        let imageName = engine.isEffectivelyIlluminated ? "sun.max.fill" : "sun.max"
-        button.image = statusImage(named: imageName)
-        button.contentTintColor = nil
-
-        if !engine.isMasterEnabled {
-            button.toolTip = "LumaEdge is off"
-        } else if engine.isCameraActive {
-            button.toolTip = "LumaEdge is active for your camera"
-        } else {
-            button.toolTip = "LumaEdge is armed for your next call"
-        }
+        let state = LightingEngine.shared.illuminationState
+        let appearance = button.effectiveAppearance
+        // Overlay updates also fire on cursor movement. Only redraw on a real status change.
+        guard state != displayedState || appearance.name != displayedAppearance else { return }
+        displayedState = state
+        displayedAppearance = appearance.name
+        button.image = Self.statusImage(for: state, appearance: appearance)
+        button.toolTip = "LumaEdge: " + state.menuCaption
+        button.setAccessibilityLabel("LumaEdge: " + state.menuCaption)
     }
 
-    private func statusImage(named symbolName: String) -> NSImage? {
+    static func iconTint(for appearance: NSAppearance) -> NSColor {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black
+    }
+
+    static func statusImage(for state: IlluminationState, appearance: NSAppearance) -> NSImage? {
+        let tint = iconTint(for: appearance).cgColor
+        let symbolName = state == .active ? "sun.max.fill" : "sun.max"
         let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         guard let symbol = NSImage(
             systemSymbolName: symbolName,
@@ -87,7 +96,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.setBlendMode(.sourceIn)
-            context.setFillColor(NSColor.white.cgColor)
+            context.setFillColor(tint)
             context.fill(bounds)
             return true
         }
@@ -133,5 +142,16 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // Keep dimmed if settings window is still open
         let settingsOpen = settingsController?.isWindowVisible == true
         LightingEngine.shared.isControlsUIVisible = settingsOpen
+    }
+}
+
+extension IlluminationState {
+    var menuCaption: String {
+        switch self {
+        case .off: return "Off"
+        case .armed: return "Waiting for camera"
+        case .pausedForBrightness: return "Paused: room too bright"
+        case .active: return "Camera on, light active"
+        }
     }
 }
