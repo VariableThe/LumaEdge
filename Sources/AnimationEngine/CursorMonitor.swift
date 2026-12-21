@@ -67,7 +67,7 @@ public final class CursorMonitor: ObservableObject {
         
         for screen in NSScreen.screens {
             let screenID = screenIDFor(screen)
-            guard let config = engine.monitorConfigs[screenID], config.isEnabled else { continue }
+            guard let config = engine.displayConfig(for: screenID), config.isEnabled else { continue }
             
             let multiplier = Self.calculateOpacityMultiplier(
                 mouseLocation: mouseLoc,

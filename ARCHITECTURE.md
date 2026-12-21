@@ -69,20 +69,13 @@ graph TD
   - `ignoresMouseEvents = true` (`100% click-through`).
 
 ### 4. `CameraDetection`
-- **Exact Client Process Gating (`prsn` / `0x7072736e`)**:
-  Probes `kCMIODevicePropertyProcessIsRunningSomewhere` across all connected `AVCaptureDevice` instances. Unlike basic boolean checks that trigger false positives when virtual cameras (Continuity Camera, OBS, Desk View) are registered or when `CoreMediaIO` daemons run in standby, LumaEdge parses the exact client PID (`prsn`) structure:
-  ```swift
-  struct CMIOProcessIsRunningSomewhereData {
-      var processID: pid_t
-      var isRunningSomewhere: UInt32
-  }
-  ```
-  If no non-daemon user process has an active video stream, `isCameraActive` remains `false`.
+- **Active Video-Stream Gating**:
+  Uses `AVCaptureDevice.isInUseByAnotherApplication` first, then CoreMediaIO's documented `kCMIODevicePropertyDeviceIsRunningSomewhere` flag for capture paths that do not expose a per-app state. The switch, camera state and optional ambient reading determine one illumination state for the overlay, tooltip and popover. The menu item draws its non-template symbol in black or white based on the status button's effective appearance.
 
 ### 5. `AccessibilityManager` & `RegionCarver`
 - **Layered Avoidance**:
   - `AXUIInspector`: Queries `AXUIElement` hierarchy for active scrollbars, system menu bars, and full-screen media players.
-  - `RegionCarver`: Given an initial `EdgeSegment` interval (`[startFraction, endFraction]`), subtracts overlapping UI cutout bounds (`CutoutInterval`) and emits clean, non-overlapping `EdgeSegment` chunks for rendering.
+  - `RegionCarver`: Given an initial `EdgeSegment` interval (`[startFraction, endFraction]`), subtracts overlapping UI cutout bounds (`CutoutInterval`) and emits temporary edge segments for rendering and cursor fading. Saved display layouts never contain those cutouts.
 
 ### 6. `PluginAPI` & Local IPC
 - **Local IPC without Network Overhead**: Communicates over `DistributedNotificationCenter.default()` using custom payload keys (`LumaEdgeIPCCommand`). Zero TCP/UDP ports or loopback sockets are opened, keeping LumaEdge 100% sandboxed and firewall-friendly.

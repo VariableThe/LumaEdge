@@ -38,6 +38,35 @@ final class LumaEdgePhase4Tests: XCTestCase {
         XCTAssertEqual(carved[1].startFraction, 0.70, accuracy: 0.001)
         XCTAssertEqual(carved[1].endFraction, 1.0, accuracy: 0.001)
     }
+
+    func testCarvingPreservesTheOriginalSegmentAppearance() {
+        let original = EdgeSegment(
+            edge: .bottom,
+            thickness: 176,
+            kelvinTemp: 3000,
+            colorHex: "#FFB870",
+            brightness: 0.62,
+            softness: 28,
+            bloom: 19
+        )
+        let cutout = KnownAppCutout(
+            bundleID: "com.example.call",
+            appName: "Call controls",
+            edge: .bottom,
+            startFraction: 0.4,
+            endFraction: 0.6
+        )
+
+        let carved = RegionCarver.carveSegments([original], around: [cutout])
+
+        XCTAssertEqual(carved.count, 2)
+        XCTAssertEqual(carved[0].thickness, original.thickness)
+        XCTAssertEqual(carved[0].kelvinTemp, original.kelvinTemp)
+        XCTAssertEqual(carved[0].colorHex, original.colorHex)
+        XCTAssertEqual(carved[0].softness, original.softness)
+        XCTAssertEqual(carved[0].bloom, original.bloom)
+        XCTAssertEqual(carved[1].brightness, original.brightness)
+    }
     
     func testBuiltInCutoutsPreCalibratedApps() {
         let cutouts = KnownAppCutout.builtInCutouts
@@ -56,5 +85,34 @@ final class LumaEdgePhase4Tests: XCTestCase {
         XCTAssertEqual(layers[1], .knownLayouts)
         XCTAssertEqual(layers[2], .cursorFading)
         XCTAssertEqual(layers[3], .safeWorkspace)
+    }
+
+    func testCarvingNeverChangesTheSavedLayoutOrRingAndKeepsEdits() throws {
+        let engine = LightingEngine.shared
+        let id = "carve-screen"
+        let before = engine.monitorConfigs[id]
+        let oldFilter = engine.segmentFilter
+        defer {
+            engine.segmentFilter = oldFilter
+            engine.monitorConfigs[id] = before
+        }
+        let carver = RegionCarver()
+        var segment = EdgeSegment(edge: .bottom, startFraction: 0.1, endFraction: 0.8)
+        engine.monitorConfigs[id] = MonitorConfig(id: id, segments: [segment])
+        carver.carveMonitorSegments(with: [
+            KnownAppCutout(bundleID: "example.test", appName: "Test", edge: .bottom,
+                           startFraction: 0.4, endFraction: 0.6)
+        ])
+        let displayed = try XCTUnwrap(engine.displayConfig(for: id))
+        XCTAssertEqual(displayed.segments.count, 2)
+        XCTAssertEqual(engine.monitorConfigs[id]?.segments, [segment])
+        segment.thickness = 118
+        engine.updateSegment(segment, forMonitor: id)
+        XCTAssertEqual(engine.displayConfig(for: id)?.segments.first?.thickness, 118)
+        engine.setVirtualRingMode(true, forMonitor: id)
+        XCTAssertEqual(engine.displayConfig(for: id)?.segments, engine.monitorConfigs[id]?.segments)
+        engine.setVirtualRingMode(false, forMonitor: id)
+        carver.carveMonitorSegments(with: [])
+        XCTAssertEqual(engine.displayConfig(for: id)?.segments, [segment])
     }
 }

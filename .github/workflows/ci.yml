@@ -22,6 +22,12 @@ jobs:
     - name: Run Swift Package Manager Tests
       run: swift test -v --parallel
 
+    - name: Exercise AppKit startup and overlays with synthetic activity
+      timeout-minutes: 4
+      env:
+        LUMAEDGE_HOSTED_NATIVE_SMOKE: '1'
+      run: swift test --filter HostedNativeAcceptanceTests
+
     - name: Build and verify the universal release archive
       run: bash Scripts/archive-release.sh
 

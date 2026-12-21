@@ -113,11 +113,13 @@ let package = Package(
         .testTarget(
             name: "LumaEdgeTests",
             dependencies: [
+                "LumaEdgeApp",
                 "LumaEdgeCore",
                 "RenderingEngine",
                 "DisplayManager",
                 "OverlayManager",
                 "ApplicationProfiles",
+                "MenuBar",
                 "AnimationEngine",
                 "CameraDetection",
                 "WindowManager",

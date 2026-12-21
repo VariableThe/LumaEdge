@@ -103,6 +103,14 @@ public final class RegionCarver: ObservableObject {
     }
     
     private func setupObservers() {
+        // A video call can start or stop without a foreground-app change.
+        engine.onOverlayUpdateNeeded
+            .map { [weak self] in self?.engine.isEffectivelyIlluminated ?? false }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyLayeredAvoidance() }
+            .store(in: &cancellables)
+
         let ws = NSWorkspace.shared.notificationCenter
         ws.publisher(for: NSWorkspace.didActivateApplicationNotification)
             .sink { [weak self] _ in
@@ -125,6 +133,7 @@ public final class RegionCarver: ObservableObject {
     public func applyLayeredAvoidance() {
         guard isAvoidanceEnabled && engine.isEffectivelyIlluminated else {
             activeTriggeredCutouts.removeAll()
+            if engine.segmentFilter != nil { engine.segmentFilter = nil }
             return
         }
         
@@ -150,43 +159,63 @@ public final class RegionCarver: ObservableObject {
         
         self.activeTriggeredCutouts = triggered
         
-        // If cutouts triggered, we carve out segments by modifying active segment fractions or splitting them
-        // Note: Layer 3 (Cursor Fading) and Layer 4 (Safe Workspace) are automatically handled by CursorMonitor & SmartWorkspaceManager
         carveMonitorSegments(with: triggered)
     }
-    
+
     public func carveMonitorSegments(with cutouts: [KnownAppCutout]) {
-        for screen in NSScreen.screens {
-            let screenID = screenIDFor(screen)
-            guard var config = engine.monitorConfigs[screenID], !config.isVirtualRingMode else { continue }
-            
-            // Re-initialize base segments to standard edges before applying cutouts
-            var newSegments: [EdgeSegment] = []
-            
-            for baseEdge in ScreenEdge.allCases {
-                let matchingCutouts = cutouts.filter { $0.edge == baseEdge }
-                if matchingCutouts.isEmpty {
-                    switch baseEdge {
-                    case .top: newSegments.append(.defaultTop)
-                    case .bottom: newSegments.append(.defaultBottom)
-                    case .left: newSegments.append(.defaultLeft)
-                    case .right: newSegments.append(.defaultRight)
-                    }
+        guard !cutouts.isEmpty else {
+            if engine.segmentFilter != nil { engine.segmentFilter = nil }
+            return
+        }
+        engine.segmentFilter = { segments in
+            Self.carveSegments(segments, around: cutouts)
+        }
+    }
+
+    /// Returns a temporary layout that omits the portions hidden by call controls while
+    /// preserving all of the person's existing segment settings.
+    public static func carveSegments(_ segments: [EdgeSegment], around cutouts: [KnownAppCutout]) -> [EdgeSegment] {
+        segments.flatMap { segment in
+            let intervals = cutouts
+                .filter { $0.edge == segment.edge }
+                .compactMap { cutout -> (Double, Double)? in
+                    let start = max(segment.startFraction, min(1.0, cutout.startFraction))
+                    let end = min(segment.endFraction, max(0.0, cutout.endFraction))
+                    return start < end ? (start, end) : nil
+                }
+                .sorted { $0.0 < $1.0 }
+
+            guard !intervals.isEmpty else { return [segment] }
+
+            var merged: [(Double, Double)] = []
+            for interval in intervals {
+                if let last = merged.last, interval.0 <= last.1 {
+                    merged[merged.count - 1] = (last.0, max(last.1, interval.1))
                 } else {
-                    // Carve segment around each cutout on this edge
-                    let carved = Self.carveSegment(edge: baseEdge, cutouts: matchingCutouts, preset: engine.activePreset)
-                    newSegments.append(contentsOf: carved)
+                    merged.append(interval)
                 }
             }
-            
-            // Apply current preset properties onto carved segments
-            for i in 0..<newSegments.count {
-                newSegments[i].kelvinTemp = engine.activePreset.kelvinTemp
-                newSegments[i].brightness = engine.activePreset.defaultBrightness
+
+            var carved: [EdgeSegment] = []
+            var current = segment.startFraction
+            for interval in merged {
+                if current < interval.0 {
+                    var remaining = segment
+                    remaining.id = "\(segment.id)/\(carved.count)"
+                    remaining.startFraction = current
+                    remaining.endFraction = interval.0
+                    carved.append(remaining)
+                }
+                current = max(current, interval.1)
             }
-            
-            config.segments = newSegments
-            engine.monitorConfigs[screenID] = config
+            if current < segment.endFraction {
+                var remaining = segment
+                remaining.id = "\(segment.id)/\(carved.count)"
+                remaining.startFraction = current
+                remaining.endFraction = segment.endFraction
+                carved.append(remaining)
+            }
+            return carved
         }
     }
     
@@ -263,10 +292,4 @@ public final class RegionCarver: ObservableObject {
         return segments
     }
     
-    private func screenIDFor(_ screen: NSScreen) -> String {
-        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return "unknown"
-        }
-        return "\(number.uint32Value)"
-    }
 }
