@@ -8,6 +8,9 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 jobs:
   test-and-build:
     name: Build & Test (macOS 14+ Apple Silicon)
@@ -23,11 +26,43 @@ jobs:
       run: swift test -v --parallel
 
     - name: Build and verify the universal release archive
-      run: bash Scripts/archive-release.sh
+      run: |
+        bash Scripts/archive-release.sh
+        cd build && shasum -a 256 LumaEdge.zip > LumaEdge.zip.sha256
 
-    - name: Upload the tested ZIP for manual release
+    - name: Upload the tested ZIP
       uses: actions/upload-artifact@v4
       with:
         name: LumaEdge-macOS
-        path: build/LumaEdge.zip
+        path: |
+          build/LumaEdge.zip
+          build/LumaEdge.zip.sha256
         if-no-files-found: error
+
+  publish:
+    name: Publish the tested archive
+    needs: test-and-build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: LumaEdge-macOS
+      - name: Publish a stable release from main without replacing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          status="$(gh api "repos/$GH_REPO/compare/main...$GITHUB_REF_NAME" --jq .status)"
+          if [[ "$status" != identical && "$status" != behind ]]; then
+            echo "$GITHUB_REF_NAME is not on main." >&2
+            exit 1
+          fi
+          asset=LumaEdge.zip
+          sha256sum --check "$asset.sha256"
+          gh release create "$GITHUB_REF_NAME" "$asset" "$asset.sha256" \
+            --verify-tag --generate-notes --title "LumaEdge ${GITHUB_REF_NAME#v}"

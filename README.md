@@ -48,7 +48,12 @@ This installs the menu bar app and the `lumaedge` command.
 
 To build and verify the same universal archive locally, run
 `bash Scripts/archive-release.sh` on a Mac with Xcode. The result is
-`build/LumaEdge.zip`. CI uploads this ZIP for manual release; it does not publish it.
+`build/LumaEdge.zip`.
+
+To release: update the version in `build/LumaEdge.app/Contents/Info.plist`, merge to main,
+then push a matching `vX.Y.Z` tag. CI tests the tag, publishes the ZIP with its
+SHA-256, and the [Homebrew tap](https://github.com/VariableThe/homebrew-tap)
+picks it up within six hours.
 
 ### Run locally with Swift Package Manager
 1. Clone this repository:
