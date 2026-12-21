@@ -13,6 +13,19 @@ import PluginAPI
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let startsLiveServices: Bool
+
+    public override init() {
+        startsLiveServices = true
+        super.init()
+    }
+
+    /// In-process AppKit acceptance can start the real UI without system input monitors.
+    init(startsLiveServices: Bool) {
+        self.startsLiveServices = startsLiveServices
+        super.init()
+    }
+
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Run as a clean accessory / menu bar app (no Dock icon unless preferences open)
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -21,7 +34,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = DisplayController.shared
         _ = OverlayWindowManager.shared
         _ = MenuBarController.shared
-        
+        if startsLiveServices { startLiveServices() }
+        LightingEngine.shared.onOverlayUpdateNeeded.send()
+    }
+
+    private func startLiveServices() {
         // Initialize Phase 2 automation monitors
         CursorMonitor.shared.startMonitoring()
         // Always monitor webcam — edge light is gated by camera activity
@@ -42,9 +59,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             forEventClass: AEEventClass(kInternetEventClass),
             andEventID: AEEventID(kAEGetURL)
         )
-        
-        // Trigger initial render
-        LightingEngine.shared.onOverlayUpdateNeeded.send()
     }
     
     @objc private func handleURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
@@ -112,7 +126,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     public func applicationWillTerminate(_ notification: Notification) {
-        LightingProfilesManager.shared.revertProfile()
+        if startsLiveServices { LightingProfilesManager.shared.revertProfile() }
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

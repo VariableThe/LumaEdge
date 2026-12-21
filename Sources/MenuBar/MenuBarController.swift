@@ -14,6 +14,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var displayedState: IlluminationState?
     private var displayedAppearance: NSAppearance.Name?
+
+    // The native acceptance test exercises the button's real action and presentation.
+    var statusButton: NSStatusBarButton? { statusItem.button }
+    var isPopoverVisible: Bool { popover.isShown }
     
     public override init() {
         super.init()
